@@ -1,0 +1,25 @@
+# Architecture decisions
+
+## Maven and the Maven Wrapper
+
+- **Context:** The project needs reproducible builds on a developer laptop and in CI.
+- **Choice:** Use Maven 3.9.12 with the Maven Wrapper, and pin Spring Boot 4.2.0.
+- **Trade-off:** Maven is more verbose than Gradle, but it is already installed here and has a straightforward dependency and plugin model.
+
+## PostgreSQL 18.1
+
+- **Context:** The ledger needs a transactional relational database, and tests must exercise a real database.
+- **Choice:** Use PostgreSQL 18.1 on Alpine, pinned to an immutable image digest, with native `arm64` and `amd64` support.
+- **Trade-off:** Alpine can have subtle libc differences from production distributions, while its smaller image improves local setup and CI startup.
+
+## Testcontainers
+
+- **Context:** The test suite must not rely on H2 or mocks for database behavior.
+- **Choice:** Use Testcontainers 2.0.5 with the PostgreSQL module and a real PostgreSQL container.
+- **Trade-off:** Tests require a Docker daemon and start more slowly than in-memory tests, but they validate the actual database engine and migration behavior.
+
+## Flyway
+
+- **Context:** Database schema changes must be repeatable and safe across application replicas.
+- **Choice:** Use Flyway migrations from the start, with schema changes added in later phases.
+- **Trade-off:** Migrations introduce an explicit schema-management step, but prevent ad hoc database drift.
