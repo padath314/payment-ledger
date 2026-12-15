@@ -47,3 +47,15 @@
 - **Context:** The service needs to prevent lost updates without making every transfer block on the same account.
 - **Choice:** Reject `SELECT ... FOR UPDATE` for the normal path because it serializes all writes to a hot account and holds locks across entry insertion.
 - **Choice:** Reject serializable isolation because it detects broader conflicts and requires application retries, while adding more transaction-abort overhead than the account-version predicate.
+
+## Idempotency keys
+
+- **Context:** A client can retry a money-moving request after an ambiguous network failure.
+- **Choice:** Require an `Idempotency-Key`, hash a canonical JSON request, and store the response in the same transaction as the ledger writes. Serialize each key with a PostgreSQL advisory lock and enforce uniqueness with a database primary key.
+- **Trade-off:** The advisory lock adds a database round trip and serializes duplicate requests, but prevents a race between checking and inserting a key.
+
+## Idempotency failure policy
+
+- **Context:** Retrying a request must not accidentally replay a failed transfer or permanently cache a transient failure.
+- **Choice:** Store only successful responses. Validation failures, insufficient funds, optimistic-lock exhaustion, and database failures remain retryable and are not remembered against the key.
+- **Trade-off:** A client may retry a business failure safely, but it must retain the original key and request until it receives a successful response.

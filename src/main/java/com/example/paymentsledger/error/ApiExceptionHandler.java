@@ -29,6 +29,7 @@ public class ApiExceptionHandler {
             case "INSUFFICIENT_FUNDS", "CURRENCY_MISMATCH", "SYSTEM_ACCOUNT_REQUIRED",
                     "CUSTOMER_ACCOUNT_REQUIRED", "INVALID_CURSOR" -> HttpStatus.UNPROCESSABLE_ENTITY;
             case "TRANSACTION_NOT_FOUND" -> HttpStatus.NOT_FOUND;
+            case "IDEMPOTENCY_KEY_REUSED" -> HttpStatus.CONFLICT;
             default -> HttpStatus.BAD_REQUEST;
         };
         return error(status, exception.code(), exception, request);
