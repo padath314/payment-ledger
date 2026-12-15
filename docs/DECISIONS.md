@@ -35,3 +35,15 @@
 - **Context:** Entries and cached balances must change atomically.
 - **Choice:** Use one Spring `@Transactional` database transaction for all writes in a transfer.
 - **Trade-off:** The transaction holds database resources for the complete operation, but avoids a durable mismatch between the ledger and its cache.
+
+## Optimistic locking for account updates
+
+- **Context:** Concurrent transfers can read the same account version and overwrite one another's cached balance.
+- **Choice:** Read account versions, update each account with a `WHERE id = ? AND version = ?` predicate, and retry the entire transaction with bounded exponential backoff and jitter when a version changes.
+- **Trade-off:** Hot accounts produce conflicts and retries, but the transaction never waits on a row lock and each retry starts from fresh account state.
+
+## Alternatives rejected for account concurrency
+
+- **Context:** The service needs to prevent lost updates without making every transfer block on the same account.
+- **Choice:** Reject `SELECT ... FOR UPDATE` for the normal path because it serializes all writes to a hot account and holds locks across entry insertion.
+- **Choice:** Reject serializable isolation because it detects broader conflicts and requires application retries, while adding more transaction-abort overhead than the account-version predicate.

@@ -5,24 +5,35 @@ import com.example.paymentsledger.account.AccountType;
 import com.example.paymentsledger.account.CreateAccountRequest;
 import com.example.paymentsledger.error.AccountNotFoundException;
 import com.example.paymentsledger.error.BusinessRuleException;
+import com.example.paymentsledger.error.OptimisticLockException;
+import com.example.paymentsledger.error.RetryExhaustedException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class LedgerService {
 
     private static final int PAGE_SIZE = 20;
+    private static final int MAX_RETRY_ATTEMPTS = 10;
+    private static final long INITIAL_BACKOFF_MILLIS = 10;
+    private static final long MAX_JITTER_MILLIS = 10;
 
     private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transactionTemplate;
 
-    public LedgerService(JdbcTemplate jdbcTemplate) {
+    public LedgerService(
+            JdbcTemplate jdbcTemplate,
+            TransactionTemplate transactionTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Transactional
@@ -95,11 +106,36 @@ public class LedgerService {
         return new EntryPage(page, nextCursor);
     }
 
-    /**
-     * [ME] Validate the request, create the balancing entries, and update both account balances.
-     */
-    @Transactional
     public TransactionResult transfer(TransferRequest request) {
+        return executeWithRetry(request);
+    }
+
+    private TransactionResult executeWithRetry(TransferRequest request) {
+        for (int attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
+            try {
+                return transactionTemplate.execute(status -> transferOnce(request));
+            } catch (OptimisticLockException exception) {
+                if (attempt == MAX_RETRY_ATTEMPTS) {
+                    throw new RetryExhaustedException();
+                }
+                sleepBeforeRetry(attempt);
+            }
+        }
+        throw new RetryExhaustedException();
+    }
+
+    private void sleepBeforeRetry(int failedAttempt) {
+        long backoffMillis = INITIAL_BACKOFF_MILLIS * (1L << (failedAttempt - 1));
+        long jitterMillis = ThreadLocalRandom.current().nextLong(MAX_JITTER_MILLIS + 1);
+        try {
+            Thread.sleep(backoffMillis + jitterMillis);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new RetryExhaustedException();
+        }
+    }
+
+    private TransactionResult transferOnce(TransferRequest request) {
         if (request.amount() <= 0) {
             throw new BusinessRuleException(
                     "INVALID_AMOUNT",
@@ -147,28 +183,40 @@ public class LedgerService {
                 destination.id(),
                 request.amount());
 
-        int updatedAccounts = jdbcTemplate.update(
-                """
-                UPDATE accounts
-                SET balance = CASE id
-                        WHEN ? THEN balance - ?
-                        WHEN ? THEN balance + ?
-                    END,
-                    version = version + 1
-                WHERE id IN (?, ?)
-                """,
-                source.id(),
-                request.amount(),
-                destination.id(),
-                request.amount(),
-                source.id(),
-                destination.id());
-        if (updatedAccounts != 2) {
-            throw new IllegalStateException(
-                    "Expected to update two accounts, updated " + updatedAccounts);
-        }
+        Account first = source.id().compareTo(destination.id()) < 0
+                ? source
+                : destination;
+        Account second = first.id().equals(source.id())
+                ? destination
+                : source;
+        updateAccount(
+                first,
+                first.id().equals(source.id())
+                        ? -request.amount()
+                        : request.amount());
+        updateAccount(
+                second,
+                second.id().equals(source.id())
+                        ? -request.amount()
+                        : request.amount());
 
         return findTransaction(transactionId);
+    }
+
+    private void updateAccount(Account account, long delta) {
+        int updated = jdbcTemplate.update(
+                """
+                UPDATE accounts
+                SET balance = balance + ?,
+                    version = version + 1
+                WHERE id = ? AND version = ?
+                """,
+                delta,
+                account.id(),
+                account.version());
+        if (updated != 1) {
+            throw new OptimisticLockException(account.id());
+        }
     }
 
     @Transactional

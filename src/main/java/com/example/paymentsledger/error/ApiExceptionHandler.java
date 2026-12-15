@@ -34,6 +34,17 @@ public class ApiExceptionHandler {
         return error(status, exception.code(), exception, request);
     }
 
+    @ExceptionHandler(RetryExhaustedException.class)
+    public ResponseEntity<ApiError> retryExhausted(
+            RetryExhaustedException exception,
+            HttpServletRequest request) {
+        return error(
+                HttpStatus.CONFLICT,
+                "CONCURRENT_UPDATE_RETRY_EXHAUSTED",
+                exception,
+                request);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> validation(
             MethodArgumentNotValidException exception,
