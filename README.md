@@ -15,16 +15,17 @@ A learning project for a double-entry payments ledger. It is not production-read
 ## Setup
 
 1. Install Docker Desktop with Docker Compose, or install the Docker CLI and Colima.
-2. Install Java 25 and set `JAVA_HOME` to it.
+2. Install Java 25. The Makefile selects it automatically on macOS.
 3. If using Colima, run `colima start --vm-type=vz --vz-rosetta`.
 4. Run `make up`.
-5. Run `./mvnw spring-boot:run`.
+5. Run `make run`.
 6. Open `http://localhost:8080/actuator/health`.
 
 ## Commands
 
 ```bash
 make up
+make run
 make test
 make down
 ```

@@ -1,4 +1,9 @@
-.PHONY: up test down
+.PHONY: up run test down
+
+JAVA25_HOME := $(shell /usr/libexec/java_home -v 25 2>/dev/null)
+ifneq ($(JAVA25_HOME),)
+export JAVA_HOME := $(JAVA25_HOME)
+endif
 
 ifneq ($(shell command -v brew 2>/dev/null),)
 export DOCKER_CLI_PLUGIN_EXTRA_DIRS := $(shell brew --prefix)/lib/docker/cli-plugins
@@ -11,6 +16,9 @@ COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compos
 
 up:
 	$(COMPOSE) up -d --wait postgres
+
+run:
+	./mvnw spring-boot:run
 
 test:
 	./mvnw test
