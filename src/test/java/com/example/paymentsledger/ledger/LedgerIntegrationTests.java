@@ -104,7 +104,9 @@ class LedgerIntegrationTests extends AbstractPostgresIntegrationTest {
                 AS $$
                 BEGIN
                     IF (SELECT COUNT(*) FROM entries WHERE transaction_id = NEW.transaction_id) = 1 THEN
-                        RAISE EXCEPTION 'forced entry failure';
+                        RAISE EXCEPTION USING
+                            ERRCODE = '23514',
+                            MESSAGE = 'forced entry failure';
                     END IF;
                     RETURN NEW;
                 END;

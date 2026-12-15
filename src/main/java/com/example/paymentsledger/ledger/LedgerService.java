@@ -100,7 +100,75 @@ public class LedgerService {
      */
     @Transactional
     public TransactionResult transfer(TransferRequest request) {
-        throw new UnsupportedOperationException("Implement the core transfer method");
+        if (request.amount() <= 0) {
+            throw new BusinessRuleException(
+                    "INVALID_AMOUNT",
+                    "The transfer amount must be positive");
+        }
+        if (request.sourceAccountId().equals(request.destinationAccountId())) {
+            throw new BusinessRuleException(
+                    "SAME_ACCOUNT",
+                    "The source and destination accounts must be different");
+        }
+
+        Account source = findAccount(request.sourceAccountId());
+        Account destination = findAccount(request.destinationAccountId());
+
+        if (!source.currency().equals(destination.currency())) {
+            throw new BusinessRuleException(
+                    "CURRENCY_MISMATCH",
+                    "Accounts must use the same currency");
+        }
+        if (source.type() == AccountType.CUSTOMER
+                && source.balance() < request.amount()) {
+            throw new BusinessRuleException(
+                    "INSUFFICIENT_FUNDS",
+                    "Insufficient funds");
+        }
+
+        UUID transactionId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO transactions (id, type, currency)
+                VALUES (?, 'TRANSFER', ?)
+                """,
+                transactionId,
+                source.currency());
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO entries (transaction_id, account_id, amount)
+                VALUES (?, ?, ?), (?, ?, ?)
+                """,
+                transactionId,
+                source.id(),
+                -request.amount(),
+                transactionId,
+                destination.id(),
+                request.amount());
+
+        int updatedAccounts = jdbcTemplate.update(
+                """
+                UPDATE accounts
+                SET balance = CASE id
+                        WHEN ? THEN balance - ?
+                        WHEN ? THEN balance + ?
+                    END,
+                    version = version + 1
+                WHERE id IN (?, ?)
+                """,
+                source.id(),
+                request.amount(),
+                destination.id(),
+                request.amount(),
+                source.id(),
+                destination.id());
+        if (updatedAccounts != 2) {
+            throw new IllegalStateException(
+                    "Expected to update two accounts, updated " + updatedAccounts);
+        }
+
+        return findTransaction(transactionId);
     }
 
     @Transactional
