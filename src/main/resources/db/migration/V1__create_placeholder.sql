@@ -1,2 +1,2 @@
--- Phase 0 only: the ledger schema is added in Phase 1.
+-- Phase 0 only: retained so already-created databases have a stable migration history.
 SELECT 1;

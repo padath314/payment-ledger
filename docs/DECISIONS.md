@@ -23,3 +23,15 @@
 - **Context:** Database schema changes must be repeatable and safe across application replicas.
 - **Choice:** Use Flyway migrations from the start, with schema changes added in later phases.
 - **Trade-off:** Migrations introduce an explicit schema-management step, but prevent ad hoc database drift.
+
+## Database-enforced ledger invariants
+
+- **Context:** A ledger must reject invalid or partial writes even if a caller bypasses the application.
+- **Choice:** Store signed amounts in `BIGINT`, validate transactions with deferred PostgreSQL constraint triggers, and prevent entry updates or deletes with triggers.
+- **Trade-off:** Trigger-based integrity is harder to read than application code, but it provides a final database boundary for every writer.
+
+## One transaction for entries and balances
+
+- **Context:** Entries and cached balances must change atomically.
+- **Choice:** Use one Spring `@Transactional` database transaction for all writes in a transfer.
+- **Trade-off:** The transaction holds database resources for the complete operation, but avoids a durable mismatch between the ledger and its cache.

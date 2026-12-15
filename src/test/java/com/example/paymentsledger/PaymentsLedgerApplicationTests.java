@@ -12,29 +12,9 @@ import java.sql.ResultSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers
-class PaymentsLedgerApplicationTests {
-
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>("postgres:18.1-alpine3.22")
-                    .withDatabaseName("payments")
-                    .withUsername("payments")
-                    .withPassword("payments");
-
-    @DynamicPropertySource
-    static void databaseProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", () -> "payments");
-        registry.add("spring.datasource.password", () -> "payments");
-    }
+class PaymentsLedgerApplicationTests extends AbstractPostgresIntegrationTest {
 
     @LocalServerPort
     private int port;
